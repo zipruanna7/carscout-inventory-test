@@ -24,7 +24,7 @@ th{color:#5b6270;font-weight:600}img{width:72px;height:48px;object-fit:cover;bor
 <div class="bar">
   <select id="dealer"></select>
   <label>Sample <input id="sample" type="number" min="1" max="20" value="10" style="width:70px"></label>
-  <button id="run">Run test</button><span id="status" class="muted"></span>
+  <button id="run">Run test</button><button id="probe">Check access</button><span id="status" class="muted"></span>
 </div>
 <div id="out"></div>
 </main>
@@ -41,6 +41,14 @@ $('run').onclick=async()=>{
     const d=await r.json();render(d);$('status').textContent='';
   }catch(e){$('status').innerHTML='<span class="err">Test failed to run: '+esc(e.message)+'</span>';}
   finally{$('run').disabled=false;}
+};
+$('probe').onclick=async()=>{
+  $('probe').disabled=true;$('status').textContent='Checking each page…';$('out').innerHTML='';
+  try{const d=await (await fetch(`/api/test?probe=1&dealer=${encodeURIComponent($('dealer').value)}`)).json();
+    $('out').innerHTML=d.error?`<div class="card err">${esc(d.error)}</div>`:`<div class="card"><div class="overall">${esc(d.verdict)}</div><p class="muted" style="margin:0 0 12px">${esc(d.dealer.name)} · ${esc(new Date(d.ranAt).toLocaleString())}</p>
+    <table><thead><tr><th>Page</th><th>Result</th><th>Time</th><th>What came back</th></tr></thead><tbody>${d.results.map(r=>`<tr><td><b>${esc(r.label)}</b><div class="muted">${esc(r.url)}</div></td><td>${r.status===200?'✓ 200':`<span class="err">✗ ${esc(r.status||r.error)}</span>`}${r.blockedPage?'<div class="muted">bot-protection page</div>':''}</td><td>${esc(r.ms)} ms</td><td class="muted">${esc(r.snippet)}</td></tr>`).join('')}</tbody></table></div>`;
+    $('status').textContent='';
+  }catch(e){$('status').innerHTML='<span class="err">'+esc(e.message)+'</span>';}finally{$('probe').disabled=false;}
 };
 function render(d){
   if(d.error&&!d.checks){$('out').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return;}
