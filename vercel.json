@@ -1,0 +1,4 @@
+{
+  "functions": { "api/test.js": { "maxDuration": 60 } },
+  "headers": [{ "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }]
+}

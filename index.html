@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Car Scout — Dealer Inventory Test</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f5f6f8;color:#1a1d23}
+main{max-width:1100px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:#5b6270;margin:0 0 20px;font-size:14px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+select,input,button{font:inherit;padding:9px 12px;border:1px solid #c9ced8;border-radius:8px;background:#fff}
+button{background:#0f2a4a;color:#fff;border-color:#0f2a4a;cursor:pointer}button:disabled{opacity:.6}
+.card{background:#fff;border:1px solid #e2e5ea;border-radius:12px;padding:16px;margin-bottom:16px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.chk{border-radius:10px;padding:10px 12px;border:1px solid}.pass{background:#ecf8f0;border-color:#9fd6b1}.fail{background:#fdeeee;border-color:#eba8a8}
+.chk b{display:block;font-size:13px}.chk span{font-size:13px;color:#3d4451}
+.overall{font-size:18px;font-weight:700;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid #eef0f3;vertical-align:top}
+th{color:#5b6270;font-weight:600}img{width:72px;height:48px;object-fit:cover;border-radius:4px;background:#eee}
+.muted{color:#8a91a0}.err{color:#b42318}
+</style></head>
+<body><main>
+<h1>Dealer Inventory Test</h1>
+<p class="sub">Read-only check. Pulls a dealer's public inventory and shows what was extracted. Nothing is saved anywhere.</p>
+<div class="bar">
+  <select id="dealer"></select>
+  <label>Sample <input id="sample" type="number" min="1" max="20" value="10" style="width:70px"></label>
+  <button id="run">Run test</button><span id="status" class="muted"></span>
+</div>
+<div id="out"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=n=>n?'$'+Math.round(n).toLocaleString('en-US'):'<span class="err">—</span>';
+const LABELS={serverAccess:'Server access',inventoryList:'Inventory list',vinAndDetails:'VIN & details',pricing:'Pricing',mileageUsed:'Mileage (used)',photos:'Photos',availability:'Availability'};
+fetch('/api/test').then(r=>r.json()).then(d=>{$('dealer').innerHTML=(d.dealers||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');});
+$('run').onclick=async()=>{
+  $('run').disabled=true;$('status').textContent='Running… this can take up to a minute.';$('out').innerHTML='';
+  try{
+    const r=await fetch(`/api/test?dealer=${encodeURIComponent($('dealer').value)}&sample=${encodeURIComponent($('sample').value)}`);
+    const d=await r.json();render(d);$('status').textContent='';
+  }catch(e){$('status').innerHTML='<span class="err">Test failed to run: '+esc(e.message)+'</span>';}
+  finally{$('run').disabled=false;}
+};
+function render(d){
+  if(d.error&&!d.checks){$('out').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return;}
+  const s=d.sitemap||{};
+  let h=`<div class="card"><div class="overall">${d.ok?'✅ All checks passed':'⚠️ Some checks failed'}</div>
+  <p class="muted" style="margin:0 0 12px">${esc(d.dealer&&d.dealer.name)} · sitemap ${esc(s.status)}${s.total!=null?` · ${s.total} vehicles (${s.new} new, ${s.used} used)`:''} · ${esc(new Date(d.ranAt).toLocaleString())}</p>
+  <div class="checks">${Object.entries(d.checks||{}).map(([k,c])=>`<div class="chk ${c.pass?'pass':'fail'}"><b>${c.pass?'✓':'✗'} ${esc(LABELS[k]||k)}</b><span>${esc(c.detail)}</span></div>`).join('')}</div></div>`;
+  if(d.vehicles){
+    h+=`<div class="card"><table><thead><tr><th></th><th>Vehicle</th><th>VIN / Stock</th><th>Cond.</th><th>Price</th><th>Miles</th><th>Photos</th><th>Status</th></tr></thead><tbody>`+
+    d.vehicles.map(v=>`<tr><td>${v.photos&&v.photos[0]?`<img src="${esc(v.photos[0])}" alt="" loading="lazy">`:''}</td>
+      <td><a href="${esc(v.listing_url)}" target="_blank" rel="noopener">${esc([v.year,v.make,v.model,v.trim].filter(Boolean).join(' ')||'(unreadable)')}</a>${v.error?`<div class="err">${esc(v.error)}</div>`:''}${(v.issues||[]).length?`<div class="err">${esc(v.issues.join('; '))}</div>`:''}</td>
+      <td>${esc(v.vin)}<div class="muted">${esc(v.stock_number)}</div></td><td>${esc(v.condition)}</td>
+      <td>${money(v.price)}${v.msrp&&v.msrp!==v.price?`<div class="muted">MSRP ${money(v.msrp)}</div>`:''}</td>
+      <td>${v.condition==='used'?(v.mileage!=null?Number(v.mileage).toLocaleString():'<span class="err">missing</span>'):'<span class="muted">new</span>'}${v.mileage_source?`<div class="muted">${esc(v.mileage_source)}</div>`:''}</td>
+      <td>${(v.photos||[]).length}</td><td>${v.available?'Available':'<span class="err">Not available</span>'}</td></tr>`).join('')+`</tbody></table></div>`;
+  }
+  $('out').innerHTML=h;
+}
+</script>
+</body></html>
